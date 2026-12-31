@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 3;
+const VERSION = 4;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 15; // 한 해 모자이크의 가로 칸 수
 
@@ -146,8 +146,8 @@ function yearView() {
   return `<header class="bar"><button type="button" class="round" data-act="prev" aria-label="지난해"${year <= 2000 ? ' disabled' : ''}>${PREV}</button>
       <div class="when"><h1>${year}년</h1><p>${count} / ${n}칸${count === n ? ' · 완성!' : ''}</p></div>
       <button type="button" class="round" data-act="next" aria-label="다음 해"${year >= +today().slice(0, 4) ? ' disabled' : ''}>${NEXT}</button></header>
-    <section class="card"><div class="mosaic" style="--cols:${COLS}">${cells}</div>
-      <button type="button" class="wide" data-act="poster">모자이크를 그림으로 저장</button></section>
+    <section class="card" id="album"><div class="mosaic" style="--cols:${COLS}">${cells}</div>
+      <div class="two"><button type="button" class="save" data-act="play">재생</button><button type="button" data-act="poster">그림으로 저장</button></div></section>
     <section class="card"><h2>백업</h2>
       <p class="hint">일기는 이 폰 안에만 있어요. 폰을 바꾸거나 앱을 지우면 사라지니 가끔 백업해 주세요.</p>
       <p class="hint">${last ? `마지막 백업: ${full(last)}` : kept ? '아직 백업한 적이 없어요' : ''}</p>
@@ -156,6 +156,7 @@ function yearView() {
 }
 
 function render() {
+  stopPlayer();
   $('#app').innerHTML = { day: dayView, month: monthView, year: yearView }[tab]();
   for (const b of document.querySelectorAll('.tabs button')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -320,6 +321,108 @@ const makePoster = (b) => work(b, async () => {
   } catch (e) { toast('그림을 만들지 못했어요'); }
 });
 
+/* ---------- 재생: 모자이크 자리에서 그해의 기록이 날짜순으로 넘어간다. 글이 있든 없든 한 장에 같은 시간 ---------- */
+const SPEEDS = [['느리게', 1000], ['보통', 500], ['빠르게', 200]];
+let speed = 500; // 한 장을 보여주는 시간 (밀리초)
+let player = null; // days: 그해의 기록, pos: 지금 몇 번째, on: 재생 중, hold: 막대를 끄는 중, seq: 바뀌면 앞서 돌던 재생이 멈춘다, cache: 미리 읽은 사진
+let lock = null;
+const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
+
+/** 재생하는 동안 폰 화면이 꺼지지 않게 한다. 안 되는 폰에서는 그냥 넘어간다 */
+async function awake(on) {
+  try {
+    if (!on) { const l = lock; lock = null; if (l) await l.release(); return; }
+    if (lock || !navigator.wakeLock) return;
+    const l = await navigator.wakeLock.request('screen');
+    if (lock || !player || !player.on) l.release(); else { lock = l; l.addEventListener('release', () => { if (lock === l) lock = null; }); }
+  } catch (e) { /* 재생에는 문제없다 */ }
+}
+function stopPlayer() {
+  if (!player) return;
+  player.on = false;
+  player = null;
+  awake(false);
+}
+function picture(src) { const img = new Image(); img.alt = ''; img.src = src; return img; }
+/** 큰 사진을 미리 읽는다. 못 읽으면 작은 사진으로 대신한다. 글만 있는 날은 null */
+function load(p, i) {
+  if (!p.cache.has(i)) {
+    const x = p.days[i];
+    p.cache.set(i, !x.thumb ? Promise.resolve(null) : (async () => {
+      try { const img = picture((await store.photo(x.date)) || x.thumb); await img.decode(); return img; } catch (e) { return picture(x.thumb); }
+    })());
+  }
+  return p.cache.get(i);
+}
+function paint(p, img) {
+  const x = p.days[p.pos], view = $('#view'), bar = $('#seek');
+  if (img) view.replaceChildren(img); else { const t = document.createElement('p'); t.textContent = x.text; view.replaceChildren(t); }
+  $('#playday').textContent = label(x.date);
+  $('#playcount').textContent = `${p.pos + 1} / ${p.days.length}`;
+  $('#playtext').textContent = img ? x.text : '';
+  bar.value = p.pos;
+  bar.setAttribute('aria-valuetext', label(x.date));
+  for (const k of p.cache.keys()) if (k < p.pos - 1 || k > p.pos + 4) p.cache.delete(k);
+}
+async function run(p) {
+  const seq = ++p.seq, live = () => player === p && p.on && !p.hold && p.seq === seq;
+  while (live()) {
+    if (p.pos + 1 >= p.days.length) { // 마지막 장은 조금 더 보여주고 모자이크로 돌아간다
+      await sleep(Math.max(speed, 1500));
+      if (live()) { render(); toast(`${p.days.length}일의 기록, 수고했어요`); }
+      return;
+    }
+    for (let i = p.pos + 2; i <= p.pos + 4 && i < p.days.length; i++) load(p, i);
+    const [img] = await Promise.all([load(p, p.pos + 1), sleep(speed)]);
+    if (!live()) return;
+    p.pos++;
+    paint(p, img);
+  }
+}
+function setPlaying(on) {
+  const p = player;
+  if (!p) return;
+  p.on = on;
+  $('[data-act="pause"]').textContent = on ? '잠깐 멈춤' : '이어서 재생';
+  awake(on);
+  if (on) run(p); else p.seq++;
+}
+/** 막대를 끄는 동안은 작은 사진으로 바로 보여주고, 잠깐 머무르면 큰 사진으로 바꾼다 */
+async function seek(i) {
+  const p = player, x = p.days[i], seq = ++p.seq;
+  p.pos = i;
+  p.hold = true;
+  paint(p, x.thumb ? picture(x.thumb) : null);
+  await sleep(120);
+  if (player !== p || p.seq !== seq || !x.thumb) return;
+  const img = await load(p, i);
+  if (player === p && p.pos === i) $('#view').replaceChildren(img);
+}
+function play() {
+  if (busy) return;
+  const days = store.all().filter((x) => x.date.startsWith(`${year}-`)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (!days.length) { toast('아직 채운 칸이 없어요'); return; }
+  $('#album').innerHTML = `<div class="playhead"><b id="playday"></b><span id="playcount"></span></div>
+    <div id="view"></div><p id="playtext"></p>
+    <input type="range" id="seek" min="0" max="${days.length - 1}" step="1" value="0" aria-label="원하는 날로 가기"${days.length < 2 ? ' disabled' : ''}>
+    <div class="speeds" role="group" aria-label="재생 속도">${SPEEDS.map(([name, ms]) => `<button type="button" data-act="speed" data-ms="${ms}" aria-pressed="${ms === speed}">${name}</button>`).join('')}</div>
+    <div class="two"><button type="button" class="save" data-act="pause"></button><button type="button" data-act="mosaic">모자이크로</button></div>`;
+  const p = player = { days, pos: 0, on: true, hold: false, seq: 0, cache: new Map() };
+  const bar = $('#seek'), letGo = () => { if (player === p && p.hold) { p.hold = false; if (p.on) run(p); } };
+  bar.addEventListener('input', () => seek(+bar.value));
+  for (const e of ['change', 'pointerup', 'touchend', 'blur']) bar.addEventListener(e, letGo); // 제자리로 돌아오면 change가 오지 않는다
+  paint(p, days[0].thumb ? picture(days[0].thumb) : null);
+  load(p, 0).then((img) => { if (img && player === p && p.pos === 0) $('#view').replaceChildren(img); });
+  scrollTo(0, 0);
+  $('[data-act="pause"]').focus({ preventScroll: true });
+  setPlaying(true);
+}
+function setSpeed(b) {
+  speed = +b.dataset.ms;
+  for (const x of document.querySelectorAll('.speeds button')) x.setAttribute('aria-pressed', x === b);
+  if (player && player.on && !player.hold) run(player);
+}
+
 /* ---------- 누르기 ---------- */
 function step(n) {
   go(() => {
@@ -333,6 +436,7 @@ const ACTS = {
   pick: () => { if (!busy) { pickDay = day; $('#pick').click(); } },
   unphoto: () => { if (!busy) setPhoto(day, { thumb: '', photo: '' }, '사진을 뺐어요').catch(failSave); },
   untext: () => { if (!busy) clearText(day).catch(failSave); },
+  play, pause: () => setPlaying(!player.on), speed: setSpeed, mosaic: () => { render(); $('[data-act="play"]').focus({ preventScroll: true }); },
   poster: makePoster, backup: makeBackup, restore: () => { if (!busy) $('#restore').click(); },
 };
 document.addEventListener('click', (e) => {
@@ -363,7 +467,7 @@ document.addEventListener('keydown', (e) => { if (e.target.id === 'line' && e.ke
 
 /* 접을 때 쓰던 글을 저장하고, 자정을 넘겨 다시 열면 오늘로 옮긴다 */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flush(); return; }
+  if (document.hidden) { flush(); if (player && player.on) setPlaying(false); return; }
   if (shownDay === today()) return;
   const old = shownDay;
   shownDay = today();

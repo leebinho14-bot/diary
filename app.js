@@ -1,8 +1,8 @@
 'use strict';
 
-const VERSION = 4;
+const VERSION = 5;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
-const COLS = 15; // 한 해 모자이크의 가로 칸 수
+const COLS = 16; // 한 해 모자이크의 가로 칸 수
 
 /* ---------- 도우미 ---------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -135,24 +135,17 @@ function monthView() {
 }
 
 function yearView() {
-  const n = daysIn(year), count = filled(year), kept = store.all().length;
+  const n = daysIn(year), count = filled(year);
   let cells = '';
   for (let i = 0; i < n; i++) {
     const date = key(new Date(year, 0, 1 + i)), c = cell(date);
     cells += `<button type="button" class="${c.cls}" data-day="${date}" aria-label="${esc(c.name)}"${c.off}>${c.pic}</button>`;
   }
-  let last = '';
-  try { last = localStorage.getItem('diary.backup') || ''; } catch (e) { /* 표시만 못 한다 */ }
   return `<header class="bar"><button type="button" class="round" data-act="prev" aria-label="지난해"${year <= 2000 ? ' disabled' : ''}>${PREV}</button>
       <div class="when"><h1>${year}년</h1><p>${count} / ${n}칸${count === n ? ' · 완성!' : ''}</p></div>
       <button type="button" class="round" data-act="next" aria-label="다음 해"${year >= +today().slice(0, 4) ? ' disabled' : ''}>${NEXT}</button></header>
-    <section class="card" id="album"><div class="mosaic" style="--cols:${COLS}">${cells}</div>
-      <div class="two"><button type="button" class="save" data-act="play">재생</button><button type="button" data-act="poster">그림으로 저장</button></div></section>
-    <section class="card"><h2>백업</h2>
-      <p class="hint">일기는 이 폰 안에만 있어요. 폰을 바꾸거나 앱을 지우면 사라지니 가끔 백업해 주세요.</p>
-      <p class="hint">${last ? `마지막 백업: ${full(last)}` : kept ? '아직 백업한 적이 없어요' : ''}</p>
-      <div class="two"><button type="button" data-act="backup">백업 저장</button><button type="button" data-act="restore">백업 불러오기</button></div></section>
-    <p class="foot">버전 ${VERSION}</p>`;
+    <section class="card" id="album"><div class="mosaic" style="--cols:${COLS};--rows:${Math.ceil(n / COLS)}">${cells}</div>
+      <div class="two"><button type="button" class="save" data-act="play">재생</button><button type="button" data-act="poster">그림으로 저장</button></div></section>`;
 }
 
 function render() {
@@ -270,16 +263,35 @@ async function work(button, job) {
 }
 const size = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))}KB` : `${(n / 1e6).toFixed(1)}MB`);
 
+/* 백업 창은 평소에 보이지 않는다. 아래 '한해' 버튼을 빠르게 세 번 누르면 열린다 */
+const TAPS = 3, TAP_GAP = 600;
+let taps = 0, tapAt = 0;
+function tapped(name) {
+  const now = Date.now();
+  taps = name === 'year' ? (now - tapAt < TAP_GAP ? taps + 1 : 1) : 0;
+  tapAt = now;
+  if (taps < TAPS) return false;
+  taps = 0;
+  return true;
+}
+function openBackup() {
+  let last = '';
+  try { last = localStorage.getItem('diary.backup') || ''; } catch (e) { /* 표시만 못 한다 */ }
+  $('#backup-last').textContent = last ? `마지막 백업: ${full(last)}` : '아직 백업한 적이 없어요';
+  $('#backup-version').textContent = `버전 ${VERSION}`;
+  if (!$('#backup').open) $('#backup').showModal();
+}
+
 const makeBackup = (b) => work(b, async (progress) => {
   const n = store.all().length;
-  if (!n) { toast('아직 백업할 일기가 없어요'); return; }
+  if (!n) { $('#backup').close(); toast('아직 백업할 일기가 없어요'); return; }
   try {
     const blob = await store.backup(progress);
+    $('#backup').close();
     offer(new File([blob], `1초일기-백업-${today()}.txt`, { type: 'text/plain' }), '백업 파일이 준비됐어요', `${n}일치 · ${size(blob.size)}. 폰이 아닌 곳에도 하나 두면 더 안전해요.`, () => {
       try { localStorage.setItem('diary.backup', today()); } catch (e) { /* 날짜 표시만 못 한다 */ }
-      if (tab === 'year') render();
     });
-  } catch (e) { toast('백업 파일을 만들지 못했어요'); }
+  } catch (e) { $('#backup').close(); toast('백업 파일을 만들지 못했어요'); }
 });
 $('#restore').addEventListener('change', (e) => {
   const file = e.target.files[0];
@@ -289,8 +301,9 @@ $('#restore').addEventListener('change', (e) => {
   work(b, async (progress) => {
     try {
       const r = await store.restore(file, progress);
+      $('#backup').close(); // 알림이 창 뒤에 가리지 않게 먼저 닫는다
       toast(r.missing ? `${r.added}일을 불러왔지만 ${r.missing}일은 파일이 손상돼 읽지 못했어요` : r.added ? `${r.added}일을 불러왔어요` : '이미 모두 들어 있어요');
-    } catch (err) { if (err.message === 'format') toast('이 앱의 백업 파일이 아니에요'); else failSave(err); }
+    } catch (err) { $('#backup').close(); if (err.message === 'format') toast('이 앱의 백업 파일이 아니에요'); else failSave(err); }
     render();
   });
 });
@@ -438,6 +451,7 @@ const ACTS = {
   untext: () => { if (!busy) clearText(day).catch(failSave); },
   play, pause: () => setPlaying(!player.on), speed: setSpeed, mosaic: () => { render(); $('[data-act="play"]').focus({ preventScroll: true }); },
   poster: makePoster, backup: makeBackup, restore: () => { if (!busy) $('#restore').click(); },
+  shut: () => $('#backup').close(),
 };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -445,12 +459,13 @@ document.addEventListener('click', (e) => {
   if (b.dataset.act) ACTS[b.dataset.act](b);
   else if (b.dataset.day) openDay(b.dataset.day);
   else if (b.dataset.tab) {
+    const secret = tapped(b.dataset.tab);
     go(() => {
       if (tab === 'day') { month = day.slice(0, 7); year = +day.slice(0, 4); }
       else if (b.dataset.tab === 'day') day = today();
       tab = b.dataset.tab;
       scrollTo(0, 0);
-    });
+    }).then(() => { if (secret && tab === 'year') openBackup(); });
   }
 });
 document.addEventListener('input', (e) => {

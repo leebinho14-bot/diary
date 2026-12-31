@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 7;
+const VERSION = 8;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 16; // 한 해 모자이크의 가로 칸 수
 
@@ -393,8 +393,8 @@ const makePoster = (b) => work(b, async () => {
 });
 
 /* ---------- 재생: 모자이크 자리에서 그해의 기록이 날짜순으로 넘어간다. 글이 있든 없든 한 장에 같은 시간 ---------- */
-const SPEEDS = [['느리게', 1000], ['보통', 500], ['빠르게', 200]];
-let speed = 1000; // 한 장을 보여주는 시간 (밀리초)
+const SPEEDS = [['느리게', 2000], ['보통', 1000], ['빠르게', 500]];
+let speed = 2000; // 한 장을 보여주는 시간 (밀리초)
 let player = null; // days: 그해의 기록, pos: 지금 몇 번째, on: 재생 중, hold: 막대를 끄는 중, seq: 바뀌면 앞서 돌던 재생이 멈춘다, cache: 미리 읽은 사진
 let lock = null;
 const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -438,8 +438,8 @@ function scene(node, fade = 0) {
   const zoom = [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }];
   node.animate(player.pos % 2 ? zoom : zoom.reverse(), { duration: speed + fade, easing: 'linear', fill: 'forwards' });
 }
-/** 빠르게 볼 때는 겹칠 틈이 없으므로 바로 바꾼다 */
-const fadeTime = () => (speed >= 500 ? speed * 0.4 : 0);
+/** 앞 장면과 겹치는 시간. 느리게 볼 때도 너무 늘어지지 않게 한다 */
+const fadeTime = () => Math.min(600, speed * 0.4);
 function paint(p, img, fade = 0) {
   const x = p.days[p.pos], bar = $('#seek');
   if (img) scene(img, fade); else { const t = document.createElement('p'); t.textContent = x.text; scene(t, fade); }

@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 6;
+const VERSION = 7;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 16; // 한 해 모자이크의 가로 칸 수
 
@@ -394,7 +394,7 @@ const makePoster = (b) => work(b, async () => {
 
 /* ---------- 재생: 모자이크 자리에서 그해의 기록이 날짜순으로 넘어간다. 글이 있든 없든 한 장에 같은 시간 ---------- */
 const SPEEDS = [['느리게', 1000], ['보통', 500], ['빠르게', 200]];
-let speed = 500; // 한 장을 보여주는 시간 (밀리초)
+let speed = 1000; // 한 장을 보여주는 시간 (밀리초)
 let player = null; // days: 그해의 기록, pos: 지금 몇 번째, on: 재생 중, hold: 막대를 끄는 중, seq: 바뀌면 앞서 돌던 재생이 멈춘다, cache: 미리 읽은 사진
 let lock = null;
 const sleep = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
@@ -425,12 +425,28 @@ function load(p, i) {
   }
   return p.cache.get(i);
 }
-function paint(p, img) {
-  const x = p.days[p.pos], view = $('#view'), bar = $('#seek');
-  if (img) view.replaceChildren(img); else { const t = document.createElement('p'); t.textContent = x.text; view.replaceChildren(t); }
+/** 새 장면을 올린다. fade가 있으면 앞 장면 위로 겹치며 나타나고, 사진은 보이는 동안 아주 천천히 커지거나 작아진다 */
+function scene(node, fade = 0) {
+  const view = $('#view'), layer = document.createElement('div');
+  for (const old of node.getAnimations()) old.cancel(); // 미리 읽어 둔 사진을 다시 쓸 때 앞서 커진 크기가 남지 않게
+  layer.append(node);
+  if (!fade) { view.replaceChildren(layer); return; }
+  view.append(layer);
+  const clear = () => { while (layer.parentNode === view && view.firstChild !== layer) view.firstChild.remove(); };
+  layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, easing: 'ease-in-out' }).finished.then(clear, clear);
+  if (node.tagName !== 'IMG' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const zoom = [{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }];
+  node.animate(player.pos % 2 ? zoom : zoom.reverse(), { duration: speed + fade, easing: 'linear', fill: 'forwards' });
+}
+/** 빠르게 볼 때는 겹칠 틈이 없으므로 바로 바꾼다 */
+const fadeTime = () => (speed >= 500 ? speed * 0.4 : 0);
+function paint(p, img, fade = 0) {
+  const x = p.days[p.pos], bar = $('#seek');
+  if (img) scene(img, fade); else { const t = document.createElement('p'); t.textContent = x.text; scene(t, fade); }
   $('#playday').textContent = label(x.date);
   $('#playcount').textContent = `${p.pos + 1} / ${p.days.length}`;
   $('#playtext').textContent = img ? x.text : '';
+  if (fade) $('#playtext').animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade });
   bar.value = p.pos;
   bar.setAttribute('aria-valuetext', label(x.date));
   for (const k of p.cache.keys()) if (k < p.pos - 1 || k > p.pos + 4) p.cache.delete(k);
@@ -440,14 +456,18 @@ async function run(p) {
   while (live()) {
     if (p.pos + 1 >= p.days.length) { // 마지막 장은 조금 더 보여주고 모자이크로 돌아간다
       await sleep(Math.max(speed, 1500));
-      if (live()) { render(); toast(`${p.days.length}일의 기록, 수고했어요`); }
+      if (live()) {
+        render();
+        $('.mosaic').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
+        toast(`${p.days.length}일의 기록, 수고했어요`);
+      }
       return;
     }
     for (let i = p.pos + 2; i <= p.pos + 4 && i < p.days.length; i++) load(p, i);
     const [img] = await Promise.all([load(p, p.pos + 1), sleep(speed)]);
     if (!live()) return;
     p.pos++;
-    paint(p, img);
+    paint(p, img, fadeTime());
   }
 }
 function setPlaying(on) {
@@ -467,7 +487,7 @@ async function seek(i) {
   await sleep(120);
   if (player !== p || p.seq !== seq || !x.thumb) return;
   const img = await load(p, i);
-  if (player === p && p.pos === i) $('#view').replaceChildren(img);
+  if (player === p && p.pos === i) scene(img);
 }
 function play() {
   if (busy) return;
@@ -483,7 +503,7 @@ function play() {
   bar.addEventListener('input', () => seek(+bar.value));
   for (const e of ['change', 'pointerup', 'touchend', 'blur']) bar.addEventListener(e, letGo); // 제자리로 돌아오면 change가 오지 않는다
   paint(p, days[0].thumb ? picture(days[0].thumb) : null);
-  load(p, 0).then((img) => { if (img && player === p && p.pos === 0) $('#view').replaceChildren(img); });
+  load(p, 0).then((img) => { if (img && player === p && p.pos === 0) scene(img); });
   scrollTo(0, 0);
   $('[data-act="pause"]').focus({ preventScroll: true });
   setPlaying(true);

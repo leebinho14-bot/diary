@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 1;
+const VERSION = 2;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 15; // 한 해 모자이크의 가로 칸 수
 

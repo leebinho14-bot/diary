@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 5;
+const VERSION = 6;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 16; // 한 해 모자이크의 가로 칸 수
 
@@ -150,6 +150,7 @@ function yearView() {
 
 function render() {
   stopPlayer();
+  if (effect) effect.end();
   $('#app').innerHTML = { day: dayView, month: monthView, year: yearView }[tab]();
   for (const b of document.querySelectorAll('.tabs button')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
@@ -209,6 +210,61 @@ async function clearText(date) {
     go(() => {});
   });
 }
+
+/* ---------- 처음 사진을 올렸을 때: 사진이 현상된 뒤 작아지며 모자이크의 그날 칸으로 들어간다. 누르면 건너뛴다 ---------- */
+let effect = null;
+const STREAKS = [7, 30, 50, 100, 200, 300, 365];
+/** added: 비어 있던 칸을 채웠는지 (글이 먼저 있었으면 칸은 이미 차 있다) */
+function cheer(date, added) {
+  if (!added) return '칸에 사진을 담았어요';
+  const y = +date.slice(0, 4), m = +date.slice(5, 7), count = filled(y), n = streak();
+  if (count === daysIn(y)) return `${y}년을 모두 채웠어요!`;
+  if (store.all().filter((x) => x.date.startsWith(date.slice(0, 7))).length === new Date(y, m, 0).getDate()) return `${m}월을 모두 채웠어요!`;
+  if (date === today() && STREAKS.includes(n)) return `${n}일 연속으로 채웠어요!`;
+  return `${count}번째 칸을 채웠어요${count % 100 ? '' : '!'}`;
+}
+async function celebrate(date, photo, added) {
+  const text = cheer(date, added);
+  if (document.hidden || !document.body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { toast(text); return; }
+  scrollTo(0, 0);
+  const y = +date.slice(0, 4), n = daysIn(y), rows = Math.ceil(n / COLS);
+  const from = $('.print').getBoundingClientRect(), floor = $('.tabs').getBoundingClientRect().top;
+  const wide = Math.min(from.width - 24, (floor - from.top - 64) * COLS / rows);
+  const box = document.createElement('div');
+  box.id = 'fx';
+  box.innerHTML = `<div class="back" style="top:${from.top - 10}px;height:${floor - from.top + 10}px"></div>
+    <div class="mosaic" style="--cols:${COLS};top:${from.top}px;width:${wide}px">${Array.from({ length: n }, (_, i) => {
+    const d = key(new Date(y, 0, 1 + i)), c = cell(d);
+    return `<i class="${d === date ? `goal${added ? '' : ' on'}` : c.cls.replace('now', '')}">${c.pic}</i>`;
+  }).join('')}</div>
+    <p class="say" role="status" style="top:${from.top + wide * rows / COLS + 14}px"></p>
+    <div class="card print drop" style="top:${from.top}px;left:${from.left}px;width:${from.width}px"><div class="shot develop"></div><p></p></div>`;
+  const card = $('.print', box), img = picture(photo), goal = $('.goal', box);
+  $('.shot', box).append(img);
+  $('p', card).textContent = store.get(date).text;
+  const me = effect = { end(skipped) { if (effect !== me) return; effect = null; box.remove(); removeEventListener('keydown', skip); if (skipped) toast(text); } };
+  const live = () => effect === me, skip = () => me.end(true);
+  try { await img.decode(); } catch (e) { /* 준비가 덜 돼도 보여준다 */ }
+  if (!live()) return;
+  document.body.append(box);
+  box.addEventListener('click', (e) => { e.stopPropagation(); skip(); });
+  addEventListener('keydown', skip);
+  await sleep(1950);
+  if (!live()) return;
+  $('.mosaic', box).classList.add('show');
+  const a = card.getBoundingClientRect(), b = goal.getBoundingClientRect();
+  const to = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(${b.width / a.width})`;
+  card.classList.remove('drop');
+  await card.animate([{ transform: 'none' }, { transform: 'scale(.55) rotate(-4deg)', offset: 0.45 }, { transform: to }], { duration: 900, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
+  if (!live()) return;
+  card.hidden = true;
+  goal.classList.add('on', 'lit');
+  $('.say', box).textContent = text;
+  await sleep(1800);
+  if (!live()) return;
+  await box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished.catch(() => {});
+  me.end();
+}
 let pickDay = day;
 /** 사진을 바꾸거나 뺀다. 이전 사진은 되돌릴 수 있게 잠시 들고 있는다 */
 async function setPhoto(date, next, text) {
@@ -216,7 +272,9 @@ async function setPhoto(date, next, text) {
   const old = store.get(date), oldThumb = old ? old.thumb : '', oldPhoto = oldThumb ? await store.photo(date) : '';
   await save(date, () => ({ thumb: next.thumb }), next.photo);
   render();
-  if (!oldThumb) { toast(text); return; }
+  const here = next.photo && tab === 'day' && day === date;
+  if (!oldThumb) { if (here) celebrate(date, next.photo, !old); else toast(text); return; }
+  if (here) $('#frame').classList.add('develop');
   toast(text, '되돌리기', () => save(date, () => ({ thumb: oldThumb }), oldPhoto).then(() => go(() => {}), failSave));
 }
 $('#pick').addEventListener('change', async (e) => {
@@ -482,7 +540,7 @@ document.addEventListener('keydown', (e) => { if (e.target.id === 'line' && e.ke
 
 /* 접을 때 쓰던 글을 저장하고, 자정을 넘겨 다시 열면 오늘로 옮긴다 */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { flush(); if (player && player.on) setPlaying(false); return; }
+  if (document.hidden) { flush(); if (effect) effect.end(); if (player && player.on) setPlaying(false); return; }
   if (shownDay === today()) return;
   const old = shownDay;
   shownDay = today();

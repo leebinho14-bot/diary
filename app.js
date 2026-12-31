@@ -1,6 +1,6 @@
 'use strict';
 
-const VERSION = 2;
+const VERSION = 3;
 const BIG = 1280, SMALL = 96; // 큰 사진의 긴 변, 모자이크용 정사각형의 한 변 (픽셀)
 const COLS = 15; // 한 해 모자이크의 가로 칸 수
 
@@ -114,9 +114,11 @@ function status() {
   const el = $('#state');
   if (!el) return;
   const n = streak(), x = store.get(day);
-  el.innerHTML = (x ? '저장됨' : '사진이나 글 중 하나만 있어도 돼요')
+  const html = (x ? '저장됨' : '사진이나 글 중 하나만 있어도 돼요')
     + (n > 1 ? ` · ${n}일째 이어 쓰는 중` : '')
-    + (x && x.thumb ? ' · <button type="button" class="mini" data-act="unphoto">사진 빼기</button>' : '');
+    + (x ? `<span>${x.thumb ? '<button type="button" class="mini" data-act="unphoto">사진 빼기</button>' : ''}${x.text ? '<button type="button" class="mini" data-act="untext">글 지우기</button>' : ''}</span>` : '');
+  if (el.shown === html) return; // 누르는 도중에 버튼이 새것으로 바뀌면 눌리지 않는다
+  el.innerHTML = el.shown = html;
 }
 
 function monthView() {
@@ -199,6 +201,19 @@ async function shrink(file) {
       thumb: draw(SMALL, SMALL, (w - s) / 2, (h - s) / 2, s, s, 0.75),
     };
   } finally { URL.revokeObjectURL(url); }
+}
+/** 한 줄을 한 번에 지운다. 되돌리기 전에 새로 쓴 글이 있으면 그 글을 남긴다 */
+async function clearText(date) {
+  await flush();
+  if (typed) return;
+  const old = store.get(date);
+  if (!old || !old.text) return;
+  await save(date, () => ({ text: '' }));
+  if (tab === 'day' && day === date) { $('#line').value = ''; status(); }
+  toast('글을 지웠어요', '되돌리기', async () => {
+    try { await flush(); await save(date, (now) => ({ text: now.text || old.text })); } catch (e) { failSave(e); return; }
+    go(() => {});
+  });
 }
 let pickDay = day;
 /** 사진을 바꾸거나 뺀다. 이전 사진은 되돌릴 수 있게 잠시 들고 있는다 */
@@ -317,6 +332,7 @@ const ACTS = {
   prev: () => step(-1), next: () => step(1), today: () => openDay(today()),
   pick: () => { if (!busy) { pickDay = day; $('#pick').click(); } },
   unphoto: () => { if (!busy) setPhoto(day, { thumb: '', photo: '' }, '사진을 뺐어요').catch(failSave); },
+  untext: () => { if (!busy) clearText(day).catch(failSave); },
   poster: makePoster, backup: makeBackup, restore: () => { if (!busy) $('#restore').click(); },
 };
 document.addEventListener('click', (e) => {

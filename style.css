@@ -1,0 +1,95 @@
+:root { /* 흰 종이. 폰이 어두운 모드여도 늘 이 색이다 */
+  color-scheme: light;
+  --bg: #fbf9f5; --card: #fffefb; --field: #f5f2ec; --line: #e9e4da;
+  --ink: #37312c; --sub: #736a61; --on-accent: #fffdf9;
+  --accent: #8a5a14; --tint: #f6e8cc;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { overflow-x: hidden; overflow-x: clip; }
+html { background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink);
+  font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+body, .card, .tabs { background-image: url(paper.png); background-size: 220px; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+img { display: block; }
+
+main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 130px); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.round { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+.round:disabled { opacity: .25; cursor: default; }
+.when { position: relative; flex: 1; text-align: center; border-radius: 12px; }
+.when h1 { font-size: 21px; line-height: 1.3; }
+.when p { color: var(--sub); font-size: 14px; font-variant-numeric: tabular-nums; }
+.when input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 16px; -webkit-appearance: none; appearance: none; opacity: 0; cursor: pointer; }
+.when input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; } /* 컴퓨터에서도 어디를 눌러도 달력이 열리게 */
+.when:focus-within { outline: 2px solid var(--accent); }
+
+.card { background-color: var(--card); border-radius: 16px; padding: 16px; margin-top: 14px; box-shadow: 0 1px 4px rgb(96 78 58 / .16); }
+.card h2 { font-size: 16px; margin-bottom: 6px; }
+.hint { color: var(--sub); font-size: 14px; }
+
+/* 하루: 인화한 사진 한 장 */
+.print { padding: 12px 12px 8px; border-radius: 6px; }
+#frame { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; aspect-ratio: 1; background: var(--field); color: var(--accent); font-weight: 600; border-radius: 3px; overflow: hidden; }
+#frame svg { width: 34px; height: 34px; }
+#frame.has { background: var(--line); }
+#frame img { width: 100%; height: 100%; object-fit: contain; }
+#line { width: 100%; height: 58px; padding: 0 4px; border: 0; background: none; text-align: center; font-size: 18px; }
+#line:focus { outline: 0; box-shadow: inset 0 -2px var(--accent); }
+::placeholder { color: var(--sub); opacity: 1; }
+.busy #frame { opacity: .5; }
+#state { text-align: center; margin-top: 12px; min-height: 44px; line-height: 44px; }
+.mini { min-height: 44px; text-decoration: underline; }
+.link { display: block; margin: 0 auto; min-height: 44px; padding: 0 16px; color: var(--accent); font-weight: 600; }
+.sec { font-size: 16px; margin: 16px 4px 8px; }
+.past { list-style: none; display: grid; gap: 8px; }
+.past button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; background: var(--card); border-radius: 12px; text-align: left; box-shadow: 0 1px 4px rgb(96 78 58 / .16); }
+.past img, .past i { flex: none; width: 56px; height: 56px; border-radius: 6px; background: var(--tint); }
+.past span { min-width: 0; overflow-wrap: anywhere; }
+.past b { display: block; font-size: 13px; color: var(--sub); }
+
+/* 달력 */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week { color: var(--sub); font-size: 13px; text-align: center; margin-bottom: 6px; }
+.cal button { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--field); font-size: 14px; }
+.cal button.on { background: var(--tint); }
+.cal img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cal b { position: relative; font-weight: 600; }
+.cal img + b { position: absolute; left: 3px; top: 3px; padding: 0 5px; border-radius: 6px; background: rgb(255 254 251 / .88); font-size: 12px; }
+.cal button:disabled { background: none; color: #a59c91; cursor: default; }
+.now { box-shadow: 0 0 0 2px var(--accent); }
+
+/* 한 해. 달마다 번갈아 옅은 색을 달리해 달의 경계가 보인다 */
+.mosaic { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 2px; }
+.mosaic button { aspect-ratio: 1; border-radius: 2px; background: #efeae0; overflow: hidden; }
+.mosaic button.odd { background: #e4ddcf; }
+.mosaic button.on { background: #e9c98c; }
+.mosaic button:disabled { opacity: .5; cursor: default; }
+.mosaic img { width: 100%; height: 100%; object-fit: cover; }
+
+.wide { width: 100%; min-height: 48px; margin-top: 14px; border-radius: 12px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.two button { min-height: 48px; border-radius: 12px; background: var(--field); font-weight: 600; }
+.two .save { background: var(--accent); color: var(--on-accent); }
+.foot { text-align: center; color: var(--sub); font-size: 13px; margin-top: 24px; }
+.empty { text-align: center; color: var(--sub); padding: 60px 12px; }
+
+.tabs { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background-color: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs button { flex: 1; max-width: 190px; min-height: 62px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.tabs svg { display: block; margin: 0 auto 3px; }
+.tabs [aria-current="page"] { color: var(--accent); }
+
+#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 74px); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); min-height: 46px; padding: 0 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-size: 15px; }
+#toast button { font-weight: 700; min-height: 46px; padding: 0 4px 0 10px; text-decoration: underline; white-space: nowrap; }
+dialog { width: min(360px, calc(100% - 40px)); border: 0; border-radius: 18px; padding: 20px; background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgb(70 58 46 / .4); }
+dialog h2 { font-size: 18px; margin-bottom: 6px; }
+dialog p { color: var(--sub); }

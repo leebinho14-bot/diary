@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1초 일기</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="1초 일기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#fbf9f5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<input type="file" id="pick" accept="image/*" hidden>
+<input type="file" id="restore" hidden>
+<nav class="tabs" aria-label="화면 고르기">
+  <button type="button" data-tab="day"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9.500" r="1.500"/><path d="M4.500 17l5-4 3.500 2.500 3-2.500 3.500 3"/></svg>하루</button>
+  <button type="button" data-tab="month"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/></svg>달력</button>
+  <button type="button" data-tab="year"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"/></svg>한 해</button>
+</nav>
+<div id="toast" role="status" aria-live="polite" hidden><span></span><button type="button"></button></div>
+<dialog id="ready" aria-labelledby="ready-title">
+  <h2 id="ready-title"></h2><p></p>
+  <div class="two"><button type="button" class="cancel">닫기</button><button type="button" class="save">저장</button></div>
+</dialog>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
